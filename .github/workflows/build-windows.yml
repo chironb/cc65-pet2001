@@ -2,15 +2,30 @@ name: Build cc65 for Windows (pet2001)
 
 # Builds upstream cc65 with cc65-pet2001.patch applied and packages the
 # Windows tools, all target libraries and the docs into one zip, the same
-# way cc65's own snapshot build does. Run it from the Actions tab.
+# way cc65's own snapshot build does.
+#
+# - Pushing a tag that starts with "v" (for example v1.0) builds the zip and
+#   publishes it as a GitHub Release with that tag's name.
+# - "Run workflow" on the Actions tab builds the zip as a downloadable
+#   artifact only, without making a release.
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       cc65_ref:
         description: 'cc65 commit, tag or branch to patch'
         default: '02647328e9d19ca765c3b209f619b0320335f2f0'
         required: true
+
+permissions:
+  contents: write
+
+env:
+  # The cc65 commit the patch was made against, used for tag builds
+  CC65_REF: ${{ inputs.cc65_ref || '02647328e9d19ca765c3b209f619b0320335f2f0' }}
 
 jobs:
   build:
@@ -31,7 +46,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: cc65/cc65
-          ref: ${{ inputs.cc65_ref }}
+          ref: ${{ env.CC65_REF }}
           path: cc65
 
       - name: Apply the pet2001 patch
@@ -69,3 +84,22 @@ jobs:
         with:
           name: cc65-pet2001-win64
           path: cc65-pet2001-win64.zip
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: cc65 pet2001 ${{ github.ref_name }}
+          body: |
+            cc65 with the `pet2001` target for the Commodore PET 2001 with the original BASIC 1.0 ROMs.
+
+            **cc65-pet2001-win64.zip** holds the 64-bit Windows tools (`bin\cl65.exe` and the rest), all target libraries and the HTML docs. Unzip it anywhere and build with:
+
+            ```
+            bin\cl65 -t pet2001 -O hello.c -o hello.prg
+            ```
+
+            Built from cc65 commit `${{ env.CC65_REF }}` with `cc65-pet2001.patch` applied. See the README for details.
+          files: |
+            cc65-pet2001-win64.zip
+            patch/cc65-pet2001.patch

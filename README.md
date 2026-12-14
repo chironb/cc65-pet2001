@@ -75,12 +75,15 @@ xpet -model 2001 hello.prg
 
 ## Getting a Windows build
 
-1. Copy this repository's files into a repository of your own on GitHub (or fork it).
-2. Open the **Actions** tab, choose **Build cc65 for Windows (pet2001)**, then click
-   **Run workflow**. The default cc65 commit is the one the patch was made against.
-3. When the run finishes, open it and download the **cc65-pet2001-win64** artifact.
-   It holds the Windows tools, all target libraries and the HTML docs, the same
-   layout as cc65's own snapshot zip.
+Download **cc65-pet2001-win64.zip** from the
+[Releases](https://github.com/chironb/cc65-pet2001/releases) page. It holds the
+64-bit Windows tools, all target libraries and the HTML docs, in the same layout
+as cc65's own snapshot zip. Unzip it anywhere and use `bin\cl65.exe`.
+
+Releases are built by GitHub Actions: pushing a tag that starts with `v` (for
+example `v1.0`) builds cc65 with the patch and publishes the zip. In a fork, you
+can also open the **Actions** tab, choose **Build cc65 for Windows (pet2001)** and
+click **Run workflow** to get the zip as a downloadable artifact.
 
 ## Building on Linux or macOS
 
