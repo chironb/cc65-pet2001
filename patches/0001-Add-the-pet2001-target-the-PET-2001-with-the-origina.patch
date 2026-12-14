@@ -1,4 +1,4 @@
-From ad1fb52aa68128959d3077992d89e60ff00d3117 Mon Sep 17 00:00:00 2001
+From 50a16ea4d4a342aab688143f58d0128363f3400d Mon Sep 17 00:00:00 2001
 From: Chiron Bramberger <chiron@bramberger.com>
 Date: Sun, 13 Dec 2026 22:53:34 -0500
 Subject: [PATCH 1/4] Add the pet2001 target: the PET 2001 with the original
@@ -11,6 +11,8 @@ plus4 builds on c16) and has its own character translation table:
 the 2001's character generator holds the letters of its second set in
 ASCII order ($41-$5A upper case, $C1-$DA lower case), the reverse of
 all later CBM machines.
+
+Co-authored-by: Claude <noreply@anthropic.com>
 ---
  src/ca65/main.c     |  5 +++++
  src/cc65/main.c     |  5 +++++

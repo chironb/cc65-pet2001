@@ -1,4 +1,4 @@
-From b5a7c3b69da4696eed606b240cb6247bde9b7b90 Mon Sep 17 00:00:00 2001
+From f95e17a3b51990cc32bf051d6af562eee90c92b2 Mon Sep 17 00:00:00 2001
 From: Chiron Bramberger <chiron@bramberger.com>
 Date: Sun, 13 Dec 2026 22:53:34 -0500
 Subject: [PATCH 2/4] pet2001: runtime library, include file and linker config
@@ -17,6 +17,8 @@ Subject: [PATCH 2/4] pet2001: runtime library, include file and linker config
 - cfg/pet2001.cfg: 8K by default, __HIMEM__ selects 4K/16K/32K.
 
 The emitted code for all other CBM targets is unchanged.
+
+Co-authored-by: Claude <noreply@anthropic.com>
 ---
  asminc/pet.inc            | 47 +++++++++++++++++++++++++
  cfg/pet2001.cfg           | 47 +++++++++++++++++++++++++

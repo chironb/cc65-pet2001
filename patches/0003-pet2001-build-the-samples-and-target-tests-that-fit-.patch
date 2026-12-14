@@ -1,9 +1,10 @@
-From 85e27e2d6ca1264ebdf50348c8bede9d1a8ecf71 Mon Sep 17 00:00:00 2001
+From 4e14587caa5c297719b455541ae80665d41f7acb Mon Sep 17 00:00:00 2001
 From: Chiron Bramberger <chiron@bramberger.com>
 Date: Sun, 13 Dec 2026 22:53:34 -0500
 Subject: [PATCH 3/4] pet2001: build the samples and target tests that fit in
  8K
 
+Co-authored-by: Claude <noreply@anthropic.com>
 ---
  samples/Makefile    |  7 +++++++
  targettest/Makefile | 30 ++++++++++++++++++++++++++++++

@@ -1,8 +1,9 @@
-From 21fa2eb512eac4f183e513dd1bda62544ddb5974 Mon Sep 17 00:00:00 2001
+From c8c275ef46bc085baafade83dea304c4cd100bb8 Mon Sep 17 00:00:00 2001
 From: Chiron Bramberger <chiron@bramberger.com>
 Date: Sun, 13 Dec 2026 22:53:35 -0500
 Subject: [PATCH 4/4] pet2001: documentation
 
+Co-authored-by: Claude <noreply@anthropic.com>
 ---
  README.md        |   1 +
  doc/ca65.sgml    |   3 +-
