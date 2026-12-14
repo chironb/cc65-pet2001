@@ -1,0 +1,94 @@
+From 85e27e2d6ca1264ebdf50348c8bede9d1a8ecf71 Mon Sep 17 00:00:00 2001
+From: Chiron Bramberger <chiron@bramberger.com>
+Date: Sun, 13 Dec 2026 22:53:34 -0500
+Subject: [PATCH 3/4] pet2001: build the samples and target tests that fit in
+ 8K
+
+---
+ samples/Makefile    |  7 +++++++
+ targettest/Makefile | 30 ++++++++++++++++++++++++++++++
+ 2 files changed, 37 insertions(+)
+
+diff --git a/samples/Makefile b/samples/Makefile
+index 31aea24..623f61b 100644
+--- a/samples/Makefile
++++ b/samples/Makefile
+@@ -389,6 +389,12 @@ EXELIST_pet =      \
+         tinyshell  \
+         sieve
+ 
++EXELIST_pet2001 =  \
++        ascii      \
++        checkversion \
++        hello      \
++        joydemo
++
+ EXELIST_plus4 =    \
+         ascii      \
+         checkversion \
+@@ -503,6 +509,7 @@ TARGETS :=     \
+   osic1p       \
+   pce          \
+   pet          \
++  pet2001      \
+   plus4        \
+   rp6502       \
+   sim6502      \
+diff --git a/targettest/Makefile b/targettest/Makefile
+index edcc2be..8e3f5af 100644
+--- a/targettest/Makefile
++++ b/targettest/Makefile
+@@ -174,6 +174,9 @@ endif
+ ifeq ($(SYS),pet-overlay)
+ 	LDFLAGS+=-Ln $@.lbl
+ endif
++ifeq ($(SYS),pet2001)
++	LDFLAGS+=-Ln $@.lbl
++endif
+ ifeq ($(SYS),plus4)
+ 	LDFLAGS+=-Ln $@.lbl
+ endif
+@@ -394,6 +397,32 @@ EXELIST_pet = \
+ 	strqtok-test \
+ 	uname-test
+ 
++# omitted (too large for an 8K PET 2001): deb dir-test rename-test scanf-test
++EXELIST_pet2001 = \
++	minimal \
++	arg-test \
++	clock \
++	conio \
++	cpeek-test \
++	cprintf \
++	cursor \
++	div-test \
++	exec-test1 \
++	exec-test2 \
++	fileio-test \
++	ft \
++	getopt-test \
++	heaptest \
++	joy-test \
++	moddiv-test \
++	mul-test \
++	posixio-test \
++	strdup-test \
++	strnlen \
++	stroserror-test \
++	strqtok-test \
++	uname-test
++
+ # omitted: clock-test em-test mouse-test seek
+ EXELIST_plus4 = \
+ 	minimal \
+@@ -843,6 +872,7 @@ TARGETS :=     \
+   osic1p       \
+   pce          \
+   pet          \
++  pet2001      \
+   plus4        \
+   sim6502      \
+   sim65c02     \
+-- 
+2.43.0
+

@@ -1,0 +1,653 @@
+From b5a7c3b69da4696eed606b240cb6247bde9b7b90 Mon Sep 17 00:00:00 2001
+From: Chiron Bramberger <chiron@bramberger.com>
+Date: Sun, 13 Dec 2026 22:53:34 -0500
+Subject: [PATCH 2/4] pet2001: runtime library, include file and linker config
+
+- asminc/pet.inc: BASIC 1.0 locations, each checked against the
+  901439-xx ROMs (BASIC pointers are $52 above BASIC 2.0; status,
+  keyboard, timer and cursor variables live in page 2).
+- libsrc: build pet2001 from the pet sources (like apple2enh).
+  OPEN/CLOSE enter BASIC 1.0's kernal after its parameter parsing;
+  the startup switches to the second charset via the VIA, since the
+  original editor ignores CHR$(14); fixed 40 column screen; no key
+  repeat; argv pointers for the non page-aligned input buffer at $0A.
+- cbm/ctype.s: letter classes follow the 2001 letter order.
+- Library files that talk to the drive include the standard PETSCII
+  charmap on pet2001, so drives still get standard PETSCII.
+- cfg/pet2001.cfg: 8K by default, __HIMEM__ selects 4K/16K/32K.
+
+The emitted code for all other CBM targets is unchanged.
+---
+ asminc/pet.inc            | 47 +++++++++++++++++++++++++
+ cfg/pet2001.cfg           | 47 +++++++++++++++++++++++++
+ libsrc/Makefile           |  5 +++
+ libsrc/cbm/cbm_dir.c      |  5 +++
+ libsrc/cbm/cbm_filetype.s |  5 +++
+ libsrc/cbm/ctype.s        | 72 ++++++++++++++++++++++++---------------
+ libsrc/cbm/diskinit.s     |  5 +++
+ libsrc/cbm/filename.s     |  5 +++
+ libsrc/cbm/filetype.s     |  5 +++
+ libsrc/cbm/open.s         |  5 +++
+ libsrc/cbm/readdir.c      |  5 +++
+ libsrc/cbm/scratch.s      |  5 +++
+ libsrc/cbm/sysrename.s    |  5 +++
+ libsrc/pet/_scrsize.s     |  4 +++
+ libsrc/pet/clrscr.s       |  2 ++
+ libsrc/pet/cputc.s        | 10 ++++++
+ libsrc/pet/crt0.s         |  8 +++++
+ libsrc/pet/joy_stddrv.s   |  5 +++
+ libsrc/pet/kbrepeat.s     |  5 +++
+ libsrc/pet/kclose.s       |  4 +++
+ libsrc/pet/kopen.s        |  5 +++
+ libsrc/pet/mainargs.s     |  4 +++
+ libsrc/pet/sysuname.s     |  4 +++
+ 23 files changed, 239 insertions(+), 28 deletions(-)
+ create mode 100644 cfg/pet2001.cfg
+
+diff --git a/asminc/pet.inc b/asminc/pet.inc
+index c510102..3a6b52d 100644
+--- a/asminc/pet.inc
++++ b/asminc/pet.inc
+@@ -6,6 +6,45 @@
+ ; ---------------------------------------------------------------------------
+ ; Zero page, Commodore stuff
+ 
++.ifdef __PET2001__
++
++; PET 2001 with the original (BASIC 1.0) ROMs. All locations were checked
++; against the BASIC 1.0, editor and kernal ROMs (901439-xx). The BASIC
++; pointers sit $52 bytes above their BASIC 2.0 counterparts, and many of the
++; kernal and editor variables live in page 2 instead of the zero page.
++
++VARTAB          := $7C          ; Pointer to start of BASIC variables
++MEMSIZE         := $86          ; Size of memory installed
++TXTPTR          := $C9          ; Pointer into BASIC source code
++TIME            := $0200        ; 60HZ clock
++STATUS          := $020C        ; IEC status byte
++KEY_COUNT       := $020D        ; Number of keys in input buffer
++RVS             := $020E        ; Reverse flag
++CURS_FLAG       := $0224        ; 1 = cursor off
++CURS_BLINK      := $0225        ; Blink counter
++CURS_CHAR       := $0226        ; Character under the cursor
++CURS_STATE      := $0227        ; Cursor blink state
++SCREEN_PTR      := $E0          ; Pointer to current char in text screen
++CURS_X          := $E2          ; Cursor column
++FNLEN           := $EE          ; Length of filename
++LFN             := $EF          ; Current Logical File Number
++SECADR          := $F0          ; Secondary address
++DEVNUM          := $F1          ; Device number
++SCR_LINELEN     := $F2          ; Screen line length
++CURS_Y          := $F5          ; Cursor row
++FNADR           := $F9          ; Pointer to file name
++
++; The PET 2001 always has a 40 column screen, and its editor has no key repeat.
++
++XSIZE           = 40            ; Screen width
++
++BASIC_BUF       := $0A          ; Location of command-line
++BASIC_BUF_LEN   = 81            ; Maximum length of command-line
++
++KEY_BUF         := $020F        ; Keyboard buffer
++
++.else
++
+ VARTAB          := $2A          ; Pointer to start of BASIC variables
+ MEMSIZE         := $34          ; Size of memory installed
+ TXTPTR          := $77          ; Pointer into BASIC source code
+@@ -43,6 +82,8 @@ KBDRPTRATE40    := $3EA
+ KBDREPEAT40     := $3EE
+ KBDREPEAT40B    := $3F8
+ 
++.endif
++
+ ;----------------------------------------------------------------------------
+ ; PET ROM type detection
+ 
+@@ -54,9 +95,15 @@ PET_4000        = $FD
+ ;----------------------------------------------------------------------------
+ ; Vector and other locations
+ 
++.ifdef __PET2001__
++IRQVec          := $0219
++BRKVec          := $021B
++; The original ROMs have no RAM vector for the NMI
++.else
+ IRQVec          := $0090
+ BRKVec          := $0092
+ NMIVec          := $0094
++.endif
+ 
+ ; ---------------------------------------------------------------------------
+ ; I/O: 6520 PIA1
+diff --git a/cfg/pet2001.cfg b/cfg/pet2001.cfg
+new file mode 100644
+index 0000000..04f2238
+--- /dev/null
++++ b/cfg/pet2001.cfg
+@@ -0,0 +1,47 @@
++# Linker configuration for the PET 2001 with the original (BASIC 1.0) ROMs.
++#
++# The default is the 8K machine (2001-8). For the 4K machine, link with
++# -D __HIMEM__=0x1000; for a 16K or 32K machine, use 0x4000 or 0x8000.
++# The C stack starts at the top of memory found by BASIC, so the program
++# itself does not need to know the memory size.
++
++SYMBOLS {
++    __LOADADDR__:  type = import;
++    __EXEHDR__:    type = import;
++    __STACKSIZE__: type = weak, value = $0200; # 512 byte stack
++    __HIMEM__:     type = weak, value = $2000; # 8K RAM
++}
++MEMORY {
++    ZP:       file = "", define = yes, start = $00A6, size = $001A;
++    LOADADDR: file = %O,               start = $03FF, size = $0002;
++    HEADER:   file = %O,               start = $0401, size = $000C;
++    RAM:      file = %O,               start = $040D, size = __HIMEM__ - __STACKSIZE__ - $040D;
++}
++SEGMENTS {
++    ZEROPAGE: load = ZP,       type = zp;
++    LOADADDR: load = LOADADDR, type = ro;
++    EXEHDR:   load = HEADER,   type = ro;
++    STARTUP:  load = RAM,      type = ro;
++    LOWCODE:  load = RAM,      type = ro,  optional = yes;
++    ONCE:     load = RAM,      type = ro,  optional = yes;
++    CODE:     load = RAM,      type = ro;
++    RODATA:   load = RAM,      type = ro;
++    DATA:     load = RAM,      type = rw;
++    INIT:     load = RAM,      type = bss;
++    BSS:      load = RAM,      type = bss, define   = yes;
++}
++FEATURES {
++    CONDES: type    = constructor,
++            label   = __CONSTRUCTOR_TABLE__,
++            count   = __CONSTRUCTOR_COUNT__,
++            segment = ONCE;
++    CONDES: type    = destructor,
++            label   = __DESTRUCTOR_TABLE__,
++            count   = __DESTRUCTOR_COUNT__,
++            segment = RODATA;
++    CONDES: type    = interruptor,
++            label   = __INTERRUPTOR_TABLE__,
++            count   = __INTERRUPTOR_COUNT__,
++            segment = RODATA,
++            import  = __CALLIRQ__;
++}
+diff --git a/libsrc/Makefile b/libsrc/Makefile
+index 7c6f55f..a876cd6 100644
+--- a/libsrc/Makefile
++++ b/libsrc/Makefile
+@@ -27,6 +27,7 @@ CBMS = c128   \
+        cx16   \
+        mega65 \
+        pet    \
++       pet2001 \
+        plus4  \
+        vic20
+ 
+@@ -193,6 +194,10 @@ else ifeq ($(TARGET),atarixl)
+   SRCDIR = atari
+   OBJPFX = atr
+   DRVPFX = atrx
++else ifeq ($(TARGET),pet2001)
++  SRCDIR = pet
++  OBJPFX = pet
++  DRVPFX = pet
+ else ifeq ($(TARGET),sim65c02)
+   SRCDIR = sim6502
+ else ifeq ($(TARGET),geos-c-da)
+diff --git a/libsrc/cbm/cbm_dir.c b/libsrc/cbm/cbm_dir.c
+index 4b8927f..0bb7e6d 100644
+--- a/libsrc/cbm/cbm_dir.c
++++ b/libsrc/cbm/cbm_dir.c
+@@ -18,6 +18,11 @@
+ #include <cbm.h>
+ #include <errno.h>
+ 
++#ifdef __PET2001__
++/* Talk to the drive in standard PETSCII, not in the PET 2001 letter order */
++#include <cbm_petscii_charmap.h>
++#endif
++
+ 
+ 
+ /* Opens directory listing. Returns 0 if opening directory was successful;
+diff --git a/libsrc/cbm/cbm_filetype.s b/libsrc/cbm/cbm_filetype.s
+index 3df5de3..0c56756 100644
+--- a/libsrc/cbm/cbm_filetype.s
++++ b/libsrc/cbm/cbm_filetype.s
+@@ -5,6 +5,11 @@
+ ; unsigned char __fastcall__ _cbm_filetype (unsigned char c);
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .include "cbm_filetype.inc"
+ 
+         .macpack generic
+diff --git a/libsrc/cbm/ctype.s b/libsrc/cbm/ctype.s
+index a66905f..e8e7ccb 100644
+--- a/libsrc/cbm/ctype.s
++++ b/libsrc/cbm/ctype.s
+@@ -14,6 +14,22 @@
+         .include        "ctypetable.inc"
+         .export         __ctypeidx
+ 
++; The letters at $41-$5A are lower case and those at $C1-$DA upper case on all
++; CBM machines except the PET 2001 with the original ROMs: its character
++; generator has them the other way round, in ASCII order.
++
++.ifdef __PET2001__
++CT_PET41_IDX            = CT_UPPER_IDX
++CT_PET41_XDIGIT_IDX     = CT_UPPER_XDIGIT_IDX
++CT_PETC1_IDX            = CT_LOWER_IDX
++CT_PETC1_XDIGIT_IDX     = CT_LOWER_XDIGIT_IDX
++.else
++CT_PET41_IDX            = CT_LOWER_IDX
++CT_PET41_XDIGIT_IDX     = CT_LOWER_XDIGIT_IDX
++CT_PETC1_IDX            = CT_UPPER_IDX
++CT_PETC1_XDIGIT_IDX     = CT_UPPER_XDIGIT_IDX
++.endif
++
+ ; The tables are readonly, put them into the rodata segment
+ 
+ .rodata
+@@ -53,20 +69,20 @@ __ctypeidx:
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ;  60/3c _____<_____, 61/3d _____=_____
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ;  62/3e _____>_____, 63/3f _____?_____
+ 
+-        ct_mix  CT_NONE_IDX, CT_LOWER_XDIGIT_IDX         ;  64/40 _____@_____, 65/41 _____a_____
+-        ct_mix  CT_LOWER_XDIGIT_IDX, CT_LOWER_XDIGIT_IDX ;  66/42 _____b_____, 67/43 _____c_____
+-        ct_mix  CT_LOWER_XDIGIT_IDX, CT_LOWER_XDIGIT_IDX ;  68/44 _____d_____, 69/45 _____e_____
+-        ct_mix  CT_LOWER_XDIGIT_IDX, CT_LOWER_IDX        ;  70/46 _____f_____, 71/47 _____g_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  72/48 _____h_____, 73/49 _____i_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  74/4a _____j_____, 75/4b _____k_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  76/4c _____l_____, 77/4d _____m_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  78/4e _____n_____, 79/4f _____o_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  80/50 _____p_____, 81/51 _____q_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  82/52 _____r_____, 83/53 _____s_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  84/54 _____t_____, 85/55 _____u_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  86/56 _____v_____, 87/57 _____w_____
+-        ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ;  88/58 _____x_____, 89/59 _____y_____
+-        ct_mix  CT_LOWER_IDX, CT_NONE_IDX                ;  90/5a _____z_____, 91/5b _____[_____
++        ct_mix  CT_NONE_IDX, CT_PET41_XDIGIT_IDX         ;  64/40 _____@_____, 65/41 _____a_____
++        ct_mix  CT_PET41_XDIGIT_IDX, CT_PET41_XDIGIT_IDX ;  66/42 _____b_____, 67/43 _____c_____
++        ct_mix  CT_PET41_XDIGIT_IDX, CT_PET41_XDIGIT_IDX ;  68/44 _____d_____, 69/45 _____e_____
++        ct_mix  CT_PET41_XDIGIT_IDX, CT_PET41_IDX        ;  70/46 _____f_____, 71/47 _____g_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  72/48 _____h_____, 73/49 _____i_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  74/4a _____j_____, 75/4b _____k_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  76/4c _____l_____, 77/4d _____m_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  78/4e _____n_____, 79/4f _____o_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  80/50 _____p_____, 81/51 _____q_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  82/52 _____r_____, 83/53 _____s_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  84/54 _____t_____, 85/55 _____u_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  86/56 _____v_____, 87/57 _____w_____
++        ct_mix  CT_PET41_IDX, CT_PET41_IDX               ;  88/58 _____x_____, 89/59 _____y_____
++        ct_mix  CT_PET41_IDX, CT_NONE_IDX                ;  90/5a _____z_____, 91/5b _____[_____
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ;  92/5c _____\_____, 93/5d _____]_____
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ;  94/5e _____^_____, 95/5f _UNDERLINE_
+ 
+@@ -121,20 +137,20 @@ __ctypeidx:
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ; 188/bc ____1/4____, 189/bd ____1/2____
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ; 190/be ____3/4____, 191/bf _?_invertd_
+ 
+-        ct_mix  CT_NONE_IDX, CT_UPPER_XDIGIT_IDX         ; 192/c0 _____`_____, 193/c1 _____A_____
+-        ct_mix  CT_UPPER_XDIGIT_IDX, CT_UPPER_XDIGIT_IDX ; 194/c2 _____B_____, 195/c3 _____C_____
+-        ct_mix  CT_UPPER_XDIGIT_IDX, CT_UPPER_XDIGIT_IDX ; 196/c4 _____D_____, 197/c5 _____E_____
+-        ct_mix  CT_UPPER_XDIGIT_IDX, CT_UPPER_IDX        ; 198/c6 _____F_____, 199/c7 _____G_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 200/c8 _____H_____, 201/c9 _____I_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 202/ca _____J_____, 203/cb _____K_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 204/cc _____L_____, 205/cd _____M_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 206/ce _____N_____, 207/cf _____O_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 208/d0 _____P_____, 209/d1 _____Q_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 210/d2 _____R_____, 211/d3 _____S_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 212/d4 _____T_____, 213/d5 _____U_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 214/d6 _____V_____, 215/d7 _____W_____
+-        ct_mix  CT_UPPER_IDX, CT_UPPER_IDX               ; 216/d8 _____X_____, 217/d9 _____Y_____
+-        ct_mix  CT_UPPER_IDX, CT_NONE_IDX                ; 218/da _____Z_____, 219/db _____{_____
++        ct_mix  CT_NONE_IDX, CT_PETC1_XDIGIT_IDX         ; 192/c0 _____`_____, 193/c1 _____A_____
++        ct_mix  CT_PETC1_XDIGIT_IDX, CT_PETC1_XDIGIT_IDX ; 194/c2 _____B_____, 195/c3 _____C_____
++        ct_mix  CT_PETC1_XDIGIT_IDX, CT_PETC1_XDIGIT_IDX ; 196/c4 _____D_____, 197/c5 _____E_____
++        ct_mix  CT_PETC1_XDIGIT_IDX, CT_PETC1_IDX        ; 198/c6 _____F_____, 199/c7 _____G_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 200/c8 _____H_____, 201/c9 _____I_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 202/ca _____J_____, 203/cb _____K_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 204/cc _____L_____, 205/cd _____M_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 206/ce _____N_____, 207/cf _____O_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 208/d0 _____P_____, 209/d1 _____Q_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 210/d2 _____R_____, 211/d3 _____S_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 212/d4 _____T_____, 213/d5 _____U_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 214/d6 _____V_____, 215/d7 _____W_____
++        ct_mix  CT_PETC1_IDX, CT_PETC1_IDX               ; 216/d8 _____X_____, 217/d9 _____Y_____
++        ct_mix  CT_PETC1_IDX, CT_NONE_IDX                ; 218/da _____Z_____, 219/db _____{_____
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ; 220/dc _____|_____, 221/dd _____}_____
+         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ; 222/de _____~_____, 223/df ___HOUSE___
+ 
+diff --git a/libsrc/cbm/diskinit.s b/libsrc/cbm/diskinit.s
+index 8a83a02..364d6cf 100644
+--- a/libsrc/cbm/diskinit.s
++++ b/libsrc/cbm/diskinit.s
+@@ -2,6 +2,11 @@
+ ; Oliver Schmidt, 2012-10-17
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export         diskinit
+         .import         opencmdchannel, closecmdchannel
+         .import         writefndiskcmd, readdiskerror
+diff --git a/libsrc/cbm/filename.s b/libsrc/cbm/filename.s
+index 413b88d..81675b6 100644
+--- a/libsrc/cbm/filename.s
++++ b/libsrc/cbm/filename.s
+@@ -4,6 +4,11 @@
+ ; File name handling for CBM file I/O
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export         fnparse, fnparsename, fnset
+         .export         fnadd, fnaddmode, fncomplete, fndefunit
+         .export         fnunit, fnlen, fnisfile, fncmd, fnbuf
+diff --git a/libsrc/cbm/filetype.s b/libsrc/cbm/filetype.s
+index 4c5b0dd..e303806 100644
+--- a/libsrc/cbm/filetype.s
++++ b/libsrc/cbm/filetype.s
+@@ -4,6 +4,11 @@
+ ; Default file type used when creating new files
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export         __filetype
+ 
+ 
+diff --git a/libsrc/cbm/open.s b/libsrc/cbm/open.s
+index bf937ee..8b46b85 100644
+--- a/libsrc/cbm/open.s
++++ b/libsrc/cbm/open.s
+@@ -4,6 +4,11 @@
+ ; int open (const char* name, int flags, ...);  /* May take a mode argument */
+ 
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export         _open
+         .destructor     closeallfiles, 5
+ 
+diff --git a/libsrc/cbm/readdir.c b/libsrc/cbm/readdir.c
+index 25627a9..a5bed57 100644
+--- a/libsrc/cbm/readdir.c
++++ b/libsrc/cbm/readdir.c
+@@ -14,6 +14,11 @@
+ 
+ #include <stdio.h>
+ 
++#ifdef __PET2001__
++/* Talk to the drive in standard PETSCII, not in the PET 2001 letter order */
++#include <cbm_petscii_charmap.h>
++#endif
++
+ 
+ struct dirent* __fastcall__ readdir (register DIR* dir)
+ {
+diff --git a/libsrc/cbm/scratch.s b/libsrc/cbm/scratch.s
+index e1665e5..033ab90 100644
+--- a/libsrc/cbm/scratch.s
++++ b/libsrc/cbm/scratch.s
+@@ -4,6 +4,11 @@
+ ; Scratch a file on disk
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export         scratch
+         .import         opencmdchannel, closecmdchannel, writefndiskcmd
+         .import         fnunit, fncmd
+diff --git a/libsrc/cbm/sysrename.s b/libsrc/cbm/sysrename.s
+index f79bf72..dc79174 100644
+--- a/libsrc/cbm/sysrename.s
++++ b/libsrc/cbm/sysrename.s
+@@ -4,6 +4,11 @@
+ ; unsigned char __fastcall__ _sysrename (const char *oldpath, const char *newpath);
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export         __sysrename
+ 
+         .import         fnparse, fnadd, fnparsename
+diff --git a/libsrc/pet/_scrsize.s b/libsrc/pet/_scrsize.s
+index b2ba92b..32fd9c6 100644
+--- a/libsrc/pet/_scrsize.s
++++ b/libsrc/pet/_scrsize.s
+@@ -10,8 +10,12 @@
+ 
+ .proc   screensize
+ 
++.ifdef __PET2001__
++        ldx     #XSIZE
++.else
+         ldx     SCR_LINELEN
+         inx                     ; Variable is one less
++.endif
+         ldy     #25
+         rts
+ 
+diff --git a/libsrc/pet/clrscr.s b/libsrc/pet/clrscr.s
+index fe50374..1772e5d 100644
+--- a/libsrc/pet/clrscr.s
++++ b/libsrc/pet/clrscr.s
+@@ -22,10 +22,12 @@ _clrscr:
+ ; Determine, how many pages to fill
+ 
+         ldx     #4
++.ifndef __PET2001__
+         lda     SCR_LINELEN     ; Check length of one line
+         cmp     #40+1
+         bcc     L1
+         ldx     #8
++.endif
+ 
+ ; Clear the screen
+ 
+diff --git a/libsrc/pet/cputc.s b/libsrc/pet/cputc.s
+index 2ee684e..216ca41 100644
+--- a/libsrc/pet/cputc.s
++++ b/libsrc/pet/cputc.s
+@@ -47,7 +47,11 @@ cputdirect:
+ ; Advance cursor position
+ 
+ advance:
++.ifdef __PET2001__
++        cpy     #XSIZE-1
++.else
+         cpy     SCR_LINELEN     ; xsize-1
++.endif
+         bne     L3
+         jsr     newline         ; new line
+         ldy     #$FF            ; + cr
+@@ -56,7 +60,11 @@ L3:     iny
+         rts
+ 
+ newline:
++.ifdef __PET2001__
++        lda     #XSIZE-1
++.else
+         lda     SCR_LINELEN     ; xsize-1
++.endif
+         sec                     ; Account for -1 above
+         adc     SCREEN_PTR
+         sta     SCREEN_PTR
+@@ -83,11 +91,13 @@ plot:   ldy     CURS_Y
+         lda     ScrLo,y
+         sta     SCREEN_PTR
+         lda     ScrHi,y
++.ifndef __PET2001__
+         ldy     SCR_LINELEN
+         cpy     #40+1
+         bcc     @L1
+         asl     SCREEN_PTR              ; 80 column mode
+         rol     a
++.endif
+ @L1:    ora     #$80                    ; Screen at $8000
+         sta     SCREEN_PTR+1
+         rts
+diff --git a/libsrc/pet/crt0.s b/libsrc/pet/crt0.s
+index 3902bf7..b31e05c 100644
+--- a/libsrc/pet/crt0.s
++++ b/libsrc/pet/crt0.s
+@@ -33,6 +33,13 @@ L1:     lda     c_sp,x
+ ; information, we need to save and restore it here.
+ ; Thanks to Stefan Haubenthal for this information!
+ 
++.ifdef __PET2001__
++; The original editor ignores CHR$(14), so set the VIA's CA2 line directly.
++
++        lda     VIA_PCR
++        ora     #$02
++        sta     VIA_PCR
++.else
+         lda     FNLEN
+         pha                     ; Save FNLEN
+         lda     #14
+@@ -40,6 +47,7 @@ L1:     lda     c_sp,x
+         jsr     BSOUT
+         pla
+         sta     FNLEN           ; Restore FNLEN
++.endif
+ 
+ ; Clear the BSS data.
+ 
+diff --git a/libsrc/pet/joy_stddrv.s b/libsrc/pet/joy_stddrv.s
+index 21fa539..9a1effa 100644
+--- a/libsrc/pet/joy_stddrv.s
++++ b/libsrc/pet/joy_stddrv.s
+@@ -6,6 +6,11 @@
+ ; const char joy_stddrv[];
+ ;
+ 
++.ifdef __PET2001__
++        ; Talk to the drive in standard PETSCII, not in the PET 2001 letter order
++        .include        "cbm_petscii_charmap.inc"
++.endif
++
+         .export _joy_stddrv
+ 
+ .rodata
+diff --git a/libsrc/pet/kbrepeat.s b/libsrc/pet/kbrepeat.s
+index 100d850..a0d9c90 100644
+--- a/libsrc/pet/kbrepeat.s
++++ b/libsrc/pet/kbrepeat.s
+@@ -11,6 +11,10 @@
+ 
+ _kbrepeat:
+         ldx     #>$0000
++.ifdef __PET2001__
++        lda     #$40            ; The original editor never repeats keys:
++        rts                     ; ignore the mode, return KBREPEAT_NONE
++.else
+         ldy     SCR_LINELEN
+         cpy     #40 + 1
+         bcc     L1              ; branch if screen is 40 columns wide
+@@ -27,3 +31,4 @@ L1:     tay
+         ora     KBDREPEAT40     ; combine with old key-REPEAT flags
+         sty     KBDREPEAT40
+         rts
++.endif
+diff --git a/libsrc/pet/kclose.s b/libsrc/pet/kclose.s
+index c7eb19e..3cd036f 100644
+--- a/libsrc/pet/kclose.s
++++ b/libsrc/pet/kclose.s
+@@ -11,11 +11,15 @@
+ 
+ .proc   CLOSE
+ 
++.ifdef __PET2001__
++        jmp     $F2CD           ; BASIC 1 (skips the BASIC parameter parsing)
++.else
+         ldx     PET_DETECT
+         cpx     #PET_4000
+         bne     @L1
+         jmp     $F2E2           ; BASIC 4
+ @L1:    jmp     $F2AE           ; BASIC 2&3
++.endif
+ 
+ .endproc
+ 
+diff --git a/libsrc/pet/kopen.s b/libsrc/pet/kopen.s
+index c6b2e8f..3647d22 100644
+--- a/libsrc/pet/kopen.s
++++ b/libsrc/pet/kopen.s
+@@ -12,6 +12,10 @@
+ 
+ .proc   OPEN
+ 
++.ifdef __PET2001__
++        jsr     $F52D           ; BASIC 1 (skips the BASIC parameter parsing)
++        jmp     checkst
++.else
+         lda     PET_DETECT
+         cmp     #PET_4000
+         bne     @L1
+@@ -20,6 +24,7 @@
+ 
+ @L1:    jsr     $F524           ; BASIC 2&3
+         jmp     checkst
++.endif
+ 
+ .endproc
+ 
+diff --git a/libsrc/pet/mainargs.s b/libsrc/pet/mainargs.s
+index bc685b6..f5320dc 100644
+--- a/libsrc/pet/mainargs.s
++++ b/libsrc/pet/mainargs.s
+@@ -72,6 +72,10 @@ setterm:sta     term            ; Set end of argument marker
+ ; necessary.
+ 
+         txa                     ; Get low byte
++.ifdef __PET2001__
++        clc                     ; The buffer isn't page-aligned here
++        adc     #<BASIC_BUF
++.endif
+         sta     argv,y          ; argv[y]= &arg
+         iny
+         lda     #>BASIC_BUF
+diff --git a/libsrc/pet/sysuname.s b/libsrc/pet/sysuname.s
+index ddc7d64..bf52fdb 100644
+--- a/libsrc/pet/sysuname.s
++++ b/libsrc/pet/sysuname.s
+@@ -33,7 +33,11 @@ utsdata:
+         .byte           $00
+ 
+         ; machine
++.ifdef __PET2001__
++        .asciiz         "Commodore PET 2001"
++.else
+         .asciiz         "Commodore PET"
++.endif
+ 
+ 
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,71 @@
+name: Build cc65 for Windows (pet2001)
+
+# Builds upstream cc65 with cc65-pet2001.patch applied and packages the
+# Windows tools, all target libraries and the docs into one zip, the same
+# way cc65's own snapshot build does. Run it from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      cc65_ref:
+        description: 'cc65 commit, tag or branch to patch'
+        default: '02647328e9d19ca765c3b209f619b0320335f2f0'
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y linuxdoc-tools-info gcc-mingw-w64-x86-64 zip
+
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          path: patch
+
+      - name: Check out cc65
+        uses: actions/checkout@v4
+        with:
+          repository: cc65/cc65
+          ref: ${{ inputs.cc65_ref }}
+          path: cc65
+
+      - name: Apply the pet2001 patch
+        working-directory: cc65
+        run: git apply ../patch/cc65-pet2001.patch
+
+      - name: Build the tools and libraries
+        working-directory: cc65
+        run: |
+          make -j2 bin USER_CFLAGS=-Werror QUIET=1
+          make -j2 lib QUIET=1
+
+      - name: Build the samples and target tests for pet2001
+        working-directory: cc65
+        run: |
+          make -C samples SYS=pet2001 QUIET=1
+          make -C targettest SYS=pet2001 QUIET=1
+          make -C samples clean QUIET=1
+          make -C targettest clean QUIET=1
+
+      - name: Build the documents
+        working-directory: cc65
+        run: make -j2 doc QUIET=1
+
+      - name: Build and package the 64-bit Windows tools
+        working-directory: cc65
+        run: |
+          make -C src clean QUIET=1
+          make -j2 bin QUIET=1 USER_CFLAGS=-Werror CROSS_COMPILE=x86_64-w64-mingw32-
+          make zip
+          mv cc65.zip ../cc65-pet2001-win64.zip
+
+      - name: Upload the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc65-pet2001-win64
+          path: cc65-pet2001-win64.zip

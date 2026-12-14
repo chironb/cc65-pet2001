@@ -1,0 +1,305 @@
+From 21fa2eb512eac4f183e513dd1bda62544ddb5974 Mon Sep 17 00:00:00 2001
+From: Chiron Bramberger <chiron@bramberger.com>
+Date: Sun, 13 Dec 2026 22:53:35 -0500
+Subject: [PATCH 4/4] pet2001: documentation
+
+---
+ README.md        |   1 +
+ doc/ca65.sgml    |   3 +-
+ doc/cc65.sgml    |   9 ++-
+ doc/index.sgml   |   3 +
+ doc/ld65.sgml    |   1 +
+ doc/pet.sgml     |   4 +
+ doc/pet2001.sgml | 186 +++++++++++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 205 insertions(+), 2 deletions(-)
+ create mode 100644 doc/pet2001.sgml
+
+diff --git a/README.md b/README.md
+index cda470b..3984c7c 100644
+--- a/README.md
++++ b/README.md
+@@ -26,6 +26,7 @@ the [cc65 web site](https://cc65.github.io):
+ |                         | C64                                 |
+ |                         | CBM 510/610                         |
+ |                         | PET                                 |
++|                         | PET 2001 (original BASIC 1.0 ROMs)  |
+ |                         | Plus/4                              |
+ |                         | VIC-20                              |
+ | VTech                   | CreatiVision                        |
+diff --git a/doc/ca65.sgml b/doc/ca65.sgml
+index 85911f3..b20d8e5 100644
+--- a/doc/ca65.sgml
++++ b/doc/ca65.sgml
+@@ -5242,7 +5242,8 @@ compiler, depending on the target system selected:
+ <item><tt/__NES__/ - Target system is <tt/nes/
+ <item><tt/__OSIC1P__/ - Target system is <tt/osic1p/
+ <item><tt/__PCE__/ - Target system is <tt/pce/
+-<item><tt/__PET__/ - Target system is <tt/pet/
++<item><tt/__PET__/ - Target system is <tt/pet/ or <tt/pet2001/
++<item><tt/__PET2001__/ - Target system is <tt/pet2001/
+ <item><tt/__PLUS4__/ - Target system is <tt/plus4/
+ <item><tt/__RP6502__/ - Target system is <tt/rp6502/
+ <item><tt/__SIM6502__/ - Target system is <tt/sim6502/
+diff --git a/doc/cc65.sgml b/doc/cc65.sgml
+index 8bbad32..cb776ff 100644
+--- a/doc/cc65.sgml
++++ b/doc/cc65.sgml
+@@ -664,6 +664,7 @@ Here is a description of all the command line options:
+   <item>osic1p
+   <item>pce (PC engine)
+   <item>pet (all CBM PET systems except the 2001)
++  <item>pet2001 (the PET 2001 with the original ROMs)
+   <item>plus4
+   <item>rp6502
+   <item>sim6502
+@@ -1466,7 +1467,13 @@ The compiler defines several macros at startup:
+ 
+   <tag><tt>__PET__</tt></tag>
+ 
+-  This macro is defined if the target is the PET family of computers (-t pet).
++  This macro is defined if the target is the PET family of computers (-t pet
++  and -t pet2001).
++
++  <tag><tt>__PET2001__</tt></tag>
++
++  This macro is defined if the target is the PET 2001 with the original ROMs
++  (-t pet2001).
+ 
+   <tag><tt>__PLUS4__</tt></tag>
+ 
+diff --git a/doc/index.sgml b/doc/index.sgml
+index 9ddbea2..463b6a3 100644
+--- a/doc/index.sgml
++++ b/doc/index.sgml
+@@ -184,6 +184,9 @@
+   <tag><htmlurl url="pet.html" name="pet.html"></tag>
+   Topics specific to the Commodore PET machines.
+ 
++  <tag><htmlurl url="pet2001.html" name="pet2001.html"></tag>
++  Topics specific to the Commodore PET 2001 with the original ROMs.
++
+   <tag><htmlurl url="plus4.html" name="plus4.html"></tag>
+   Topics specific to the Commodore Plus/4.
+ 
+diff --git a/doc/ld65.sgml b/doc/ld65.sgml
+index 3426af4..f4521fc 100644
+--- a/doc/ld65.sgml
++++ b/doc/ld65.sgml
+@@ -185,6 +185,7 @@ Here is a description of all of the command-line options:
+   <item>lynx
+   <item>nes
+   <item>pet (all CBM PET systems except the 2001)
++  <item>pet2001 (the PET 2001 with the original ROMs)
+   <item>plus4
+   <item>sim6502
+   <item>sim65c02
+diff --git a/doc/pet.sgml b/doc/pet.sgml
+index 6bedf6a..73fbd47 100644
+--- a/doc/pet.sgml
++++ b/doc/pet.sgml
+@@ -22,6 +22,10 @@ This file contains an overview of the PET runtime system as it comes with the
+ cc65 C compiler. It describes the memory layout, PET-specific header files,
+ available drivers, and any pitfalls specific to that platform.
+ 
++The <tt/pet/ target works with BASIC 2.0 and 4.0 ROMs. For a PET 2001 with the
++original (BASIC 1.0) ROMs, use the <tt/pet2001/ target; see the
++<url url="pet2001.html" name="PET 2001 documentation">.
++
+ Please note that PET-specific functions are just mentioned here, they are
+ described in detail in the separate <url url="funcref.html" name="function
+ reference">. Even functions marked as "platform dependent" may be available on
+diff --git a/doc/pet2001.sgml b/doc/pet2001.sgml
+new file mode 100644
+index 0000000..88e9072
+--- /dev/null
++++ b/doc/pet2001.sgml
+@@ -0,0 +1,186 @@
++<!doctype linuxdoc system>
++
++<article>
++<title>Commodore PET 2001-specific information for cc65
++<author>
++<url url="mailto:chiron@bramberger.com" name="Chiron Bramberger">
++
++<abstract>
++An overview over the runtime system for the PET 2001 with the original
++(BASIC 1.0) ROMs, as it is implemented for the cc65 C compiler.
++</abstract>
++
++<!-- Table of contents -->
++<toc>
++
++<!-- Begin the document -->
++
++<sect>Overview<p>
++
++This file contains an overview of the PET 2001 runtime system as it comes with
++the cc65 C compiler. It describes the memory layout, the differences to the
++<tt/pet/ target, and any pitfalls specific to that platform.
++
++The <tt/pet2001/ target is for the very first PETs: the PET 2001 with the
++original ROMs (BASIC 1.0, ROM part numbers 901439-xx). These ROMs keep most of
++their variables at other addresses than all later PET ROMs, and their kernal
++entry points for <tt/OPEN/ and <tt/CLOSE/ differ, so programs built for the
++<tt/pet/ target don't run on them. A PET 2001 that was upgraded to BASIC 2.0
++or 4.0 ROMs is a normal PET; use the <tt/pet/ target for it.
++
++The <tt/pet2001/ target is a variant of the <tt/pet/ target: both share the
++same library sources, header files and drivers, and both define the
++<tt/__PET__/ symbol. The <tt/pet2001/ target also defines
++<tt/__PET2001__/. Everything in the <url url="pet.html" name="PET
++documentation"> applies, except for what is described here.
++
++
++<sect>Binary format<p>
++
++The binary format is the same as for the <tt/pet/ target: a machine language
++program with a one line BASIC stub, which calls the machine language part via
++SYS. It can be loaded as a BASIC program and started with RUN.
++
++
++<sect>Memory layout<p>
++
++The PET 2001 came with 4K or 8K of RAM; some were later expanded to 16K or
++32K. The default linker configuration is for the 8K machine and allows a
++program, including its data, to use &dollar;0400 - &dollar;1FFF, minus the C
++stack.
++
++The linker config takes the top of RAM from the symbol <tt/__HIMEM__/.
++Link with <tt/-D __HIMEM__=0x1000/ for the 4K machine, or with
++<tt/0x4000/ or <tt/0x8000/ for a 16K or 32K machine. If a program and its stack
++don't fit, the linker reports an overflow.
++
++Special locations:
++
++<descrip>
++  <tag/Text screen/
++  The text screen is located at &dollar;8000.
++
++  <tag/Stack/
++  The C runtime stack starts at the top of the memory that BASIC found and
++  grows downwards. Its default size is 512 bytes; it can be changed with
++  <tt/-D __STACKSIZE__=.../ when linking.
++
++  <tag/Heap/
++  The C heap is located at the end of the program and grows towards the C
++  runtime stack.
++
++  <tag/Zero page/
++  The runtime uses &dollar;A6 - &dollar;BF, which BASIC 1.0 uses only as
++  scratch space for its floating point routines. The original contents are
++  restored when the program exits.
++
++</descrip><p>
++
++
++
++<sect>Character set<p>
++
++The character generator of the PET 2001 differs from all later Commodore
++machines: in its second character set, the upper case letters are at PETSCII
++&dollar;41 - &dollar;5A and the lower case letters at &dollar;C1 - &dollar;DA,
++in the same order as ASCII. On later machines it is the other way round.
++
++The <tt/pet2001/ target follows the machine. Character and string constants
++are translated with upper case letters to &dollar;41 - &dollar;5A and lower
++case letters to &dollar;C1 - &dollar;DA, and the classification functions in
++<tt/ctype.h/ (<tt/isupper()/, <tt/tolower()/ etc.) agree with that. So
++<tt/printf ("Hello")/ shows "Hello", as expected.
++
++At startup, the runtime switches to the second (upper and lower case)
++character set. The original editor ignores the <tt/CHR&dollar;(14)/ that later
++ROMs use for that, so it is done by setting the CA2 line of the VIA.
++
++Two things follow from the 2001's letter order:
++
++<itemize>
++<item>The keys return the codes that they show on the screen. An unshifted
++      letter key shows, and returns, an upper case letter. So, a test for
++      the unshifted <tt/Z/ key is <tt/key == 'Z'/ on the 2001, where it is
++      <tt/key == 'z'/ on other CBM machines.
++
++<item>Disk drives expect the standard PETSCII letter order. The library
++      talks to them in standard PETSCII, and names read from a directory come
++      back unchanged, so they show up in upper case. In file names and
++      <tt/_filetype/ that you pass to the library, write the letters in upper
++      case: <tt/"DATA,S,W"/ and <tt/_filetype = 'U'/.
++</itemize>
++
++Code written for other CBM machines may include
++<tt/cbm_petscii_charmap.h/ to get the standard letter order back. But note
++that this also changes the letters of <tt/printf()/ conversions such as
++<tt/%d/ or <tt/%s/, which then don't match the library anymore. Use it only
++in code that doesn't pass format strings to the library.
++
++
++
++<sect>Platform-specific header files<p>
++
++The header files are the same as for the <tt/pet/ target: <tt/pet.h/ and
++<tt/cbm.h/.
++
++
++
++<sect>Loadable drivers<p>
++
++The joystick drivers of the <tt/pet/ target are available with the same names,
++<tt/pet-stdjoy.joy/ and <tt/pet-ptvjoy.joy/. They are built for the
++<tt/pet2001/ target and must not be mixed with the drivers of the <tt/pet/
++target.
++
++
++
++<sect>Limitations<p>
++
++<itemize>
++<item>The screen is always 40 columns wide.
++
++<item>The original editor has no key repeat. <tt/kbrepeat()/ ignores its
++      argument and returns <tt/KBREPEAT_NONE/.
++
++<item>The original ROMs have no RAM vector for the NMI, so <tt/pet.inc/
++      doesn't define <tt/NMIVec/ for this target.
++
++<item>The IEEE-488 routines of the original kernal have bugs: opening a file
++      changes the stored secondary address, and UNLISTEN erases the device
++      number. So disk drives don't work reliably with an unpatched PET 2001,
++      from BASIC or from cc65 programs. The VICE emulator patches these bugs
++      by default in its 2001 model. File I/O hasn't been tested with real
++      drives.
++</itemize>
++
++
++
++<sect>Other hints<p>
++
++Passing arguments to the program, the program return code and interrupts work
++as described in the <url url="pet.html" name="PET documentation">.
++
++
++
++<sect>License<p>
++
++This software is provided 'as-is', without any expressed or implied
++warranty.  In no event will the authors be held liable for any damages
++arising from the use of this software.
++
++Permission is granted to anyone to use this software for any purpose,
++including commercial applications, and to alter it and redistribute it
++freely, subject to the following restrictions:
++
++<enum>
++<item>  The origin of this software must not be misrepresented; you must not
++        claim that you wrote the original software. If you use this software
++        in a product, an acknowledgment in the product documentation would be
++        appreciated but is not required.
++<item>  Altered source versions must be plainly marked as such, and must not
++        be misrepresented as being the original software.
++<item>  This notice may not be removed or altered from any source
++        distribution.
++</enum>
++
++</article>
+-- 
+2.43.0
+
