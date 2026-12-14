@@ -153,6 +153,11 @@ what ends up on the screen:
 | 32K | an 8K build runs on a 32K PET, with the stack at the real top of memory | pass |
 | PetSynth | `examples/petsynth-pet2001.c`: title screen, keys play notes (VIA sound registers checked), menus, RUN/STOP back to BASIC | pass |
 
+The same conio/argv/keyboard test was also run in [VICE](https://vice-emu.sourceforge.io/)
+(`xpet -model 2001`, loaded with `LOAD "SYSTEST",8`), with the same results,
+including the program name in `argv[0]`. Autostarting a file by drag-and-drop
+skips the normal BASIC `LOAD`, so `argv[0]` is meaningless then.
+
 Also run in the emulator: the `hello` sample and the `uname`, `div`, `strdup`,
 `strnlen`, `strqtok`, `cprintf`, `cpeek` and `heap` target tests. cc65's own
 regression suite passes, the tools build with `-Werror`, all of cc65's style and
@@ -167,8 +172,8 @@ PET_ROM_DIR=/path/to/vice/data/PET CC65=/path/to/cc65/bin python3 tests/run_test
 
 ### Not tested yet
 
-- **Real PET 2001 hardware.** Everything above ran on the real ROM code, but in an
-  emulator.
+- **Real PET 2001 hardware.** Everything above ran on the real ROM code, but in
+  emulators (VICE and the one in `tests/`).
 - **Disk and tape I/O.** The original kernal's IEEE-488 routines have bugs: OPEN
   changes the stored secondary address, and UNLISTEN erases the device number.
   So drives don't work reliably with an unpatched 2001, from BASIC or from C. VICE
